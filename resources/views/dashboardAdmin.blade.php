@@ -92,7 +92,26 @@
                                     <tbody class="divide-y divide-gray-100 bg-white">
                                         @forelse($empleados as $emp)
                                             @php
-                                                $totalHoras = $emp->cursos->sum('horas');
+                                                $anioActual = now()->year;
+                                                $cursosAnioActual = $emp->cursos->filter(function($c) use ($anioActual) {
+                                                    if (!empty($c->periodo) && str_contains((string)$c->periodo, (string)$anioActual)) {
+                                                        return true;
+                                                    }
+                                                    if (!empty($c->fecha)) {
+                                                        return \Carbon\Carbon::parse($c->fecha)->year == $anioActual;
+                                                    }
+                                                    if (!empty($c->fecha_conclusion)) {
+                                                        return \Carbon\Carbon::parse($c->fecha_conclusion)->year == $anioActual;
+                                                    }
+                                                    if (!empty($c->fecha_termino)) {
+                                                        return \Carbon\Carbon::parse($c->fecha_termino)->year == $anioActual;
+                                                    }
+                                                    if (!empty($c->created_at)) {
+                                                        return \Carbon\Carbon::parse($c->created_at)->year == $anioActual;
+                                                    }
+                                                    return false;
+                                                });
+                                                $totalHoras = $cursosAnioActual->sum('horas');
                                                 $tieneCursos = $emp->cursos->count() > 0;
                                                 $idEmp = $emp->idEmpleado ?? $emp->id;
                                                 $porcentajeEmp = min(100, round(($totalHoras / 40) * 100));
