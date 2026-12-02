@@ -319,7 +319,7 @@
                         </div>
 
                         <div class="p-6 space-y-8">
-                            <form action="{{ route('cursos.store.otro') }}" method="POST" enctype="multipart/form-data" class="bg-gray-50 p-5 rounded-xl border border-gray-200 space-y-4">
+                            <form action="{{ route('cursos.store.otro') }}" method="POST" enctype="multipart/form-data" class="form-registro-curso bg-gray-50 p-5 rounded-xl border border-gray-200 space-y-4">
                             @csrf
                             <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
                                 <div class="sm:col-span-6">
@@ -664,7 +664,7 @@
                 </button>
             </div>
 
-            <form action="{{ route('cursos.store.obligatorio') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4 overflow-y-auto">
+            <form action="{{ route('cursos.store.obligatorio') }}" method="POST" enctype="multipart/form-data" class="form-registro-curso p-6 space-y-4 overflow-y-auto">
                 @csrf
                 <input type="hidden" id="modal_curso_id" name="curso_id" value="">
                 <input type="hidden" id="modal_curso_nombre" name="nombre_curso" value="">
@@ -763,7 +763,7 @@
                 </button>
             </div>
 
-            <form action="{{ route('cursos.validar.semarnat') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4 overflow-y-auto">
+            <form action="{{ route('cursos.validar.semarnat') }}" method="POST" enctype="multipart/form-data" class="form-registro-curso p-6 space-y-4 overflow-y-auto">
                 @csrf
                 <input type="hidden" id="modal_semarnat_curso_id" name="curso_id" value="">
                 <div>
@@ -1144,6 +1144,48 @@
                     }
                 });
             @endif
+
+
+
+            document.querySelectorAll('.form-registro-curso').forEach(form => {
+                form.addEventListener('submit', function (e) {
+                    if (this.dataset.enviando === 'true') {
+                        e.preventDefault();
+                        return;
+                    }
+                    this.dataset.enviando = 'true';
+                    const btnSubmit = this.querySelector('button[type="submit"]');
+                    if (btnSubmit) {
+                        btnSubmit.disabled = true;
+                        btnSubmit.classList.add('opacity-60', 'cursor-not-allowed');
+                        btnSubmit.innerHTML = '<span>Procesando...</span>';
+                    }
+                    const enviaCorreo = this.querySelector('input[name="enviar_correo"]')?.checked;
+                    Swal.fire({
+                        title: enviaCorreo ? 'Guardando y enviando correo...' : 'Guardando registro...',
+                        html: enviaCorreo
+                            ? 'Estamos registrando tu curso y enviando la constancia a <strong>SEMARNAT</strong>.<br><span class="text-xs text-gray-500">Esto puede tardar unos segundos, por favor no cierres ni recargues la página.</span>'
+                            : 'Por favor espera un momento...',
+                        allowOutsideClick: false,
+                        allowEscapeKey: false,
+                        showConfirmButton: false,
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
+                    });
+                });
+            });
+
+            window.addEventListener('pageshow', function () {
+                document.querySelectorAll('.form-registro-curso').forEach(form => {
+                    form.dataset.enviando = 'false';
+                    const btnSubmit = form.querySelector('button[type="submit"]');
+                    if (btnSubmit) {
+                        btnSubmit.disabled = false;
+                        btnSubmit.classList.remove('opacity-60', 'cursor-not-allowed');
+                    }
+                });
+            });
         });
     </script>
 </x-app-layout>
