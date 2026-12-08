@@ -966,6 +966,18 @@
                 cambiarSeccion('{{ session("seccion", "otros") }}');
             });
         @endif
+
+        @if(session('warning'))
+            Swal.fire({
+                icon: 'warning',
+                title: 'Aviso sobre el envío de correo',
+                html: {!! json_encode(session('warning')) !!},
+                confirmButtonColor: '#691C32',
+                confirmButtonText: 'Entendido'
+            }).then(() => {
+                cambiarSeccion('{{ session("seccion", "otros") }}');
+            });
+        @endif
     </script>
     @php
         $mostrarAlertaLogin = false;

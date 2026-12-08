@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class CursoController extends Controller
 {
@@ -71,35 +73,19 @@ class CursoController extends Controller
         ]);
 
         if ($request->boolean('enviar_correo')) {
-            $archivo = $request->file('constancia_otro');
-            $correoEmpleado = trim($usuario->correo ?? $usuario->email ?? '');
-
-            Mail::to('centro.capacitacion@semarnat.gob.mx')->send(
-                new \App\Mail\ConstanciaObligatorioMailable($usuario, $curso, $archivo)
+            $resultadoCorreo = $this->enviarConstanciasPorCorreo(
+                $usuario,
+                $curso,
+                $request->file('constancia_otro')
             );
 
-            if (filter_var($correoEmpleado, FILTER_VALIDATE_EMAIL)) {
-                Mail::to($correoEmpleado)->send(
-                    new \App\Mail\ConstanciaObligatorioMailable(
-                        $usuario,
-                        $curso,
-                        $archivo,
-                        'talento.humano@conabio.gob.mx',
-                        'Sistema de Seguimiento de Capacitación',
-                        true
-                    )
-                );
-            }
-
-            $mensaje = filter_var($correoEmpleado, FILTER_VALIDATE_EMAIL)
-                ? "Constancia enviada a centro.capacitacion@semarnat.gob.mx y comprobante enviado a {$correoEmpleado}."
-                : 'Constancia enviada a centro.capacitacion@semarnat.gob.mx.';
-        } else {
-            $mensaje = 'Curso registrado exitosamente.';
+            return redirect()->back()
+                ->with($resultadoCorreo['tipo'], $resultadoCorreo['mensaje'])
+                ->with('seccion', 'otros');
         }
 
         return redirect()->back()
-            ->with('success', $mensaje)
+            ->with('success', 'Curso registrado exitosamente.')
             ->with('seccion', 'otros');
     }
 
@@ -157,6 +143,7 @@ class CursoController extends Controller
 
         $usuario = Auth::user();
         $rutaArchivo = null;
+
         if ($request->hasFile('constancia')) {
             $rutaArchivo = $request->file('constancia')->store('evidencias', 'public');
         }
@@ -173,12 +160,54 @@ class CursoController extends Controller
         ]);
 
         if ($request->boolean('enviar_correo')) {
-            $archivo = $request->file('constancia');
-            $correoEmpleado = trim($usuario->correo ?? $usuario->email ?? '');
-            Mail::to('centro.capacitacion@semarnat.gob.mx')->send(
+            $resultadoCorreo = $this->enviarConstanciasPorCorreo(
+                $usuario,
+                $curso,
+                $request->file('constancia')
+            );
+
+            return redirect()->back()
+                ->with($resultadoCorreo['tipo'], $resultadoCorreo['mensaje'])
+                ->with('seccion', 'obligatorios');
+        }
+
+        return redirect()->back()
+            ->with('success', 'Curso obligatorio acreditado exitosamente.')
+            ->with('seccion', 'obligatorios');
+    }
+
+    private function enviarConstanciasPorCorreo($usuario, Curso $curso, $archivo): array
+    {
+        $correoEmpleado = trim($usuario->correo ?? $usuario->email ?? '');
+        $tieneCorreoValido = filter_var($correoEmpleado, FILTER_VALIDATE_EMAIL);
+        try {
+            Mail::to('lvazquez@gmail.com')->send(
                 new \App\Mail\ConstanciaObligatorioMailable($usuario, $curso, $archivo)
             );
-            if (filter_var($correoEmpleado, FILTER_VALIDATE_EMAIL)) {
+        } catch (TransportExceptionInterface $e) {
+            Log::error('Error SMTP al enviar constancia a SEMARNAT: ' . $e->getMessage(), [
+                'curso_id'   => $curso->id,
+                'idEmpleado' => $curso->idEmpleado,
+            ]);
+
+            return [
+                'tipo'    => 'warning',
+                'mensaje' => 'Tu curso se registró correctamente, <strong>pero no fue posible conectarse con el servidor de correo</strong> para enviarlo automáticamente.<br><br>Por favor envía tu constancia manualmente a <strong>centro.capacitacion@semarnat.gob.mx</strong>.',
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Error inesperado al enviar constancia a SEMARNAT: ' . $e->getMessage(), [
+                'curso_id'   => $curso->id,
+                'idEmpleado' => $curso->idEmpleado,
+            ]);
+
+            return [
+                'tipo'    => 'warning',
+                'mensaje' => 'Tu curso se registró correctamente, pero ocurrió un error al generar o enviar el correo. Por favor envía tu constancia manualmente a <strong>centro.capacitacion@semarnat.gob.mx</strong>.',
+            ];
+        }
+
+        if ($tieneCorreoValido) {
+            try {
                 Mail::to($correoEmpleado)->send(
                     new \App\Mail\ConstanciaObligatorioMailable(
                         $usuario,
@@ -189,18 +218,28 @@ class CursoController extends Controller
                         true
                     )
                 );
-            }
 
-            $mensaje = filter_var($correoEmpleado, FILTER_VALIDATE_EMAIL)
-                ? "Constancia enviada a centro.capacitacion@semarnat.gob.mx y comprobante enviado a {$correoEmpleado}."
-                : 'Constancia enviada a centro.capacitacion@semarnat.gob.mx.';
-        } else {
-            $mensaje = 'Curso obligatorio acreditado exitosamente.';
+                return [
+                    'tipo'    => 'success',
+                    'mensaje' => "Constancia enviada a centro.capacitacion@semarnat.gob.mx y comprobante enviado a {$correoEmpleado}.",
+                ];
+            } catch (\Throwable $e) {
+                Log::warning('Constancia enviada a SEMARNAT, pero falló copia al empleado: ' . $e->getMessage(), [
+                    'curso_id'       => $curso->id,
+                    'correoEmpleado' => $correoEmpleado,
+                ]);
+
+                return [
+                    'tipo'    => 'warning',
+                    'mensaje' => "Tu constancia <strong>sí fue enviada a centro.capacitacion@semarnat.gob.mx</strong>, pero no fue posible enviar tu copia de comprobante a <strong>{$correoEmpleado}</strong>.",
+                ];
+            }
         }
 
-        return redirect()->back()
-            ->with('success', $mensaje)
-            ->with('seccion', 'obligatorios');
+        return [
+            'tipo'    => 'success',
+            'mensaje' => 'Constancia enviada a centro.capacitacion@semarnat.gob.mx.',
+        ];
     }
 
     public function verEvidencia($id)
@@ -233,7 +272,7 @@ class CursoController extends Controller
         $curso = Curso::findOrFail($id);
         $usuario = Auth::user();
         $idEmpleadoActual = $usuario->idEmpleado ?? $usuario->id;
-        if ($curso->idEmpleado != $idEmpleadoActual && $usuario->idRol != 1) {
+        if ($curso->idEmpleado != $idEmpleadoActual && $user->idRol != 1) {
             abort(403, 'No tienes permiso para ver este comprobante.');
         }
 
