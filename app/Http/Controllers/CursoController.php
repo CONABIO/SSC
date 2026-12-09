@@ -181,7 +181,7 @@ class CursoController extends Controller
         $correoEmpleado = trim($usuario->correo ?? $usuario->email ?? '');
         $tieneCorreoValido = filter_var($correoEmpleado, FILTER_VALIDATE_EMAIL);
         try {
-            Mail::to('lvazquez@gmail.com')->send(
+            Mail::to('centro.capacitacion@semarnat.gob.mx')->send(
                 new \App\Mail\ConstanciaObligatorioMailable($usuario, $curso, $archivo)
             );
         } catch (TransportExceptionInterface $e) {
