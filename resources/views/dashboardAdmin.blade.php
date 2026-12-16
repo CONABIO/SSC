@@ -59,8 +59,12 @@
                                 <input type="text" id="input_buscador" onkeyup="filtrarTabla()" placeholder="Buscar por No. Empleado, nombre o curso..." class="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-gray-300 focus:ring-2 focus:ring-[#691C32] focus:border-[#691C32]"/>
                                 <span class="absolute left-3 top-2.5 text-gray-400">🔍</span>
                             </div>
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
                                 <span class="text-xs text-gray-500 font-semibold mr-1">Total: <strong class="text-gray-900">{{ count($empleados) }}</strong> empleado(s)</span>
+                                <button type="button" onclick="abrirModalZipAnio()" class="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-sm transition cursor-pointer">
+                                    <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                    <span>Bajar constancias por año</span>
+                                </button>
                                 <button type="button" onclick="abrirModalZipCurso()" class="inline-flex items-center gap-1.5 px-3 py-2 bg-[#691C32] hover:bg-[#4a1223] text-white rounded-xl text-xs font-bold shadow-sm transition cursor-pointer">
                                     <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                     <span>Bajar constancias por curso</span>
@@ -482,17 +486,87 @@
     </div>
 
     @php
-        $cursosConConstancias = \Illuminate\Support\Facades\DB::table('cursos')->whereNotNull('evidencia')->where('evidencia', '!=', '')->select('nombre', \Illuminate\Support\Facades\DB::raw('count(*) as total_archivos'))->groupBy('nombre')->get();
+        $cursosConConstancias = \Illuminate\Support\Facades\DB::table('cursos')
+            ->whereNotNull('evidencia')
+            ->where('evidencia', '!=', '')
+            ->select('nombre', \Illuminate\Support\Facades\DB::raw('count(*) as total_archivos'))
+            ->groupBy('nombre')
+            ->get();
+
+        $aniosConConstancias = \Illuminate\Support\Facades\DB::table('cursos')
+            ->whereNotNull('evidencia')
+            ->where('evidencia', '!=', '')
+            ->select('periodo')
+            ->get()
+            ->map(function ($c) {
+                if (!empty($c->periodo) && preg_match('/(20\d{2})/', (string) $c->periodo, $m)) {
+                    return (int) $m[1];
+                }
+                if (!empty($c->created_at)) {
+                    return (int) \Carbon\Carbon::parse($c->created_at)->year;
+                }
+                return (int) date('Y');
+            })
+            ->countBy()
+            ->sortKeysDesc();
     @endphp
+
+    <div id="modal_zip_anio" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden border border-gray-200">
+            <div class="bg-gradient-to-r from-[#46081c] to-[#691C32] text-white p-5 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <span class="text-2xl">📅</span>
+                    <div>
+                        <h3 class="text-base font-extrabold leading-snug">Descargar Constancias por Año</h3>
+                        <p class="text-xs text-rose-200 mt-0.5">Selecciona el año para descargar el archivo .ZIP.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="cerrarModalZipAnio()" class="text-rose-200 hover:text-white p-1 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="p-6 space-y-3 max-h-80 overflow-y-auto">
+                @forelse($aniosConConstancias as $anioItem => $totalAnio)
+                    <div class="flex items-center justify-between p-3.5 bg-gray-50 rounded-xl border border-gray-200 hover:border-gray-300 transition">
+                        <div>
+                            <h5 class="text-sm font-black text-gray-900">Ciclo {{ $anioItem }}</h5>
+                            <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md inline-block mt-1">
+                                ✓ {{ $totalAnio }} constancia(s)
+                            </span>
+                        </div>
+                        <a href="{{ route('admin.descargar.zip.anio', ['anio' => $anioItem]) }}" class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-xs transition cursor-pointer">
+                            📦 Descargar ZIP
+                        </a>
+                    </div>
+                @empty
+                    <div class="text-center py-8 text-gray-400 text-xs">No hay constancias subidas aún.</div>
+                @endforelse
+            </div>
+            <div class="p-4 bg-gray-50 border-t border-gray-100 flex justify-end">
+                <button type="button" onclick="cerrarModalZipAnio()" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-xl text-xs font-bold transition cursor-pointer">Cerrar</button>
+            </div>
+        </div>
+    </div>
 
     <div id="modal_zip_curso" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 hidden">
         <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden border border-gray-200">
             <div class="bg-gradient-to-r from-[#46081c] to-[#691C32] text-white p-5 flex items-center justify-between">
-                <div class="flex items-center gap-3"><span class="text-2xl">📦</span><div><h3 class="text-base font-extrabold leading-snug">Descargar Constancias por Curso</h3><p class="text-xs text-rose-200 mt-0.5">Selecciona el curso para descargar el archivo .ZIP.</p></div></div>
+                <div class="flex items-center gap-3"><span class="text-2xl">📦</span><div><h3 class="text-base font-extrabold leading-snug">Descargar Constancias por Curso</h3><p class="text-xs text-rose-200 mt-0.5">Selecciona el curso (y opcionalmente el año) para descargar el .ZIP.</p></div></div>
                 <button type="button" onclick="cerrarModalZipCurso()" class="text-rose-200 hover:text-white p-1 rounded-lg"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
             </div>
             <div class="p-6 space-y-4">
-                <div class="relative"><input type="text" id="input_filtrar_modal_zip" onkeyup="filtrarCursosEnModalZip()" placeholder="Buscar curso..." class="w-full text-xs pl-8 pr-3 py-2 rounded-xl border border-gray-300 focus:ring-2 focus:ring-[#691C32] focus:border-[#691C32]"/><span class="absolute left-2.5 top-2.5 text-xs text-gray-400">🔍</span></div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div class="relative sm:col-span-2">
+                        <input type="text" id="input_filtrar_modal_zip" onkeyup="filtrarCursosEnModalZip()" placeholder="Buscar curso..." class="w-full text-xs pl-8 pr-3 py-2 rounded-xl border border-gray-300 focus:ring-2 focus:ring-[#691C32] focus:border-[#691C32]"/>
+                        <span class="absolute left-2.5 top-2.5 text-xs text-gray-400">🔍</span>
+                    </div>
+                    <select id="select_anio_modal_zip" onchange="actualizarAnioZipCurso()" class="w-full text-xs py-2 px-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-[#691C32] focus:border-[#691C32] bg-white font-semibold text-gray-700">
+                        <option value="">Todos los años</option>
+                        @foreach($aniosConConstancias as $anioItem => $totalAnio)
+                            <option value="{{ $anioItem }}">Solo {{ $anioItem }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div class="max-h-80 overflow-y-auto divide-y divide-gray-100 rounded-xl border border-gray-200 bg-gray-50/40 p-2 space-y-1">
                     @forelse($cursosConConstancias as $cZip)
                         <div class="fila-curso-zip flex items-center justify-between p-3 bg-white rounded-xl border border-gray-100 hover:border-gray-300 transition">
@@ -500,7 +574,7 @@
                                 <span class="text-lg">{{ $obtenerIcono($cZip->nombre) }}</span>
                                 <div><h5 class="nombre-c-zip text-xs font-bold text-gray-900 leading-tight">{{ $cZip->nombre }}</h5><span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md inline-block mt-1">✓ {{ $cZip->total_archivos }} constancia(s)</span></div>
                             </div>
-                            <a href="{{ route('admin.descargar.zip.curso', ['nombre' => $cZip->nombre]) }}" class="px-3 py-1.5 bg-[#691C32] hover:bg-[#4a1223] text-white rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5 flex-shrink-0 cursor-pointer"><span>Descargar</span></a>
+                            <a href="{{ route('admin.descargar.zip.curso', ['nombre' => $cZip->nombre]) }}" data-base-href="{{ route('admin.descargar.zip.curso', ['nombre' => $cZip->nombre]) }}" class="btn-descarga-zip-curso px-3 py-1.5 bg-[#691C32] hover:bg-[#4a1223] text-white rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5 flex-shrink-0 cursor-pointer"><span>Descargar</span></a>
                         </div>
                     @empty
                         <div class="text-center py-8 text-gray-400 text-xs">No hay cursos con constancias subidas aún.</div>
@@ -602,6 +676,17 @@
         function cerrarModalEditarCurso() { document.getElementById('modal_editar_curso').classList.add('hidden'); }
         function abrirModalZipCurso() { document.getElementById('modal_zip_curso').classList.remove('hidden'); }
         function cerrarModalZipCurso() { document.getElementById('modal_zip_curso').classList.add('hidden'); }
+
+        function abrirModalZipAnio() { document.getElementById('modal_zip_anio').classList.remove('hidden'); }
+        function cerrarModalZipAnio() { document.getElementById('modal_zip_anio').classList.add('hidden'); }
+
+        function actualizarAnioZipCurso() {
+            const anio = document.getElementById('select_anio_modal_zip').value;
+            document.querySelectorAll('.btn-descarga-zip-curso').forEach(link => {
+                const base = link.getAttribute('data-base-href');
+                link.href = anio ? `${base}&anio=${encodeURIComponent(anio)}` : base;
+            });
+        }
 
         function filtrarCursosEnModalZip() {
             const texto = document.getElementById('input_filtrar_modal_zip').value.toLowerCase();

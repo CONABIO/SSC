@@ -410,7 +410,7 @@
                                     <iframe id="preview_otro_frame" class="w-full h-64 bg-white" title="Vista previa de constancia PDF"></iframe>
                                 </div>
 
-                                <div class="sm:col-span-12 p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 space-y-2">
+                                {{-- <div class="sm:col-span-12 p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 space-y-2">
                                     <label class="flex items-center gap-2.5 cursor-pointer select-none">
                                         <input type="checkbox" name="enviar_correo" id="otro_enviar_correo" value="1"
                                             class="rounded border-gray-300 text-[#691C32] focus:ring-[#691C32] w-4 h-4 cursor-pointer"/>
@@ -420,7 +420,7 @@
                                     <p class="text-[11px] text-amber-900 leading-relaxed pl-6">
                                         <strong class="font-bold">Nota:</strong> Para que el curso pueda considerarse validado, deberás contar con el acuse de recibido por parte de SEMARNAT. Si realizas el envío manual, asegúrate de conservar dicho acuse. De lo contrario, selecciona la casilla correspondiente para habilitar el envío automático de la constancia.
                                     </p>
-                                </div>
+                                </div> --}}
 
                                 <div class="sm:col-span-12 flex justify-end">
                                     <button type="submit"
@@ -729,7 +729,7 @@
                     </div>
                 </div>
 
-                <div class="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 space-y-2">
+                <div class=" hidden p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 space-y-2">
                     <label class="flex items-center gap-2.5 cursor-pointer select-none">
                         <input type="checkbox" name="enviar_correo" id="modal_enviar_correo" value="1"
                             class="rounded border-gray-300 text-[#691C32] focus:ring-[#691C32] w-4 h-4 cursor-pointer"/>
