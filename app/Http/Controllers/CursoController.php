@@ -272,7 +272,7 @@ class CursoController extends Controller
         $curso = Curso::findOrFail($id);
         $usuario = Auth::user();
         $idEmpleadoActual = $usuario->idEmpleado ?? $usuario->id;
-        if ($curso->idEmpleado != $idEmpleadoActual && $user->idRol != 1) {
+        if ($curso->idEmpleado != $idEmpleadoActual && $usuario->idRol != 1) {
             abort(403, 'No tienes permiso para ver este comprobante.');
         }
 
