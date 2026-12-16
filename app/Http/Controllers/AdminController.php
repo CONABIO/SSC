@@ -343,4 +343,71 @@ class AdminController extends Controller
         });
         return back()->with('success', 'Recordatorio enviado exitosamente a <strong>' . $empleado->correo . '</strong>.');
     }
+
+
+    public function descargarZipAnio(Request $request)
+    {
+        $anio = $request->query('anio');
+        if (!$anio || !preg_match('/^\d{4}$/', (string) $anio)) {
+            return back()->with('error', 'Año no válido o no especificado.');
+        }
+        $anio = (int) $anio;
+
+        $cursos = DB::table('cursos')
+            ->whereNotNull('evidencia')
+            ->where('evidencia', '!=', '')
+            ->get()
+            ->filter(fn ($c) => $this->obtenerAnioCurso($c) === $anio);
+
+        if ($cursos->isEmpty()) {
+            return back()->with('error', "Aún no hay constancias registradas para el año {$anio}.");
+        }
+
+        $empleados = DB::table('empleado')->get()->keyBy('idEmpleado');
+        $zip = new ZipArchive();
+        $nombreZip = "Constancias_Periodo_{$anio}.zip";
+        $tempFile = tempnam(sys_get_temp_dir(), 'zip_anio_');
+
+        if ($zip->open($tempFile, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            return back()->with('error', 'No se pudo generar el archivo comprimido.');
+        }
+
+        $agregados = 0;
+        foreach ($cursos as $c) {
+            if ($c->evidencia && Storage::disk('public')->exists($c->evidencia)) {
+                $rutaFisica = Storage::disk('public')->path($c->evidencia);
+                $emp = $empleados->get($c->idEmpleado);
+                $nombreArchivoEnZip = $this->nombreConstanciaEnZip($c->idEmpleado, $emp, $c, $rutaFisica);
+
+                if ($zip->locateName($nombreArchivoEnZip) !== false) {
+                    $info = pathinfo($nombreArchivoEnZip);
+                    $nombreArchivoEnZip = $info['filename'] . '_' . $c->id . '.' . ($info['extension'] ?? 'pdf');
+                }
+
+                if ($zip->addFile($rutaFisica, $nombreArchivoEnZip)) {
+                    $agregados++;
+                }
+            }
+        }
+
+        $zip->close();
+
+        if ($agregados === 0) {
+            @unlink($tempFile);
+            return back()->with('error', "Los archivos de evidencia del año {$anio} no se encontraron físicamente en el servidor.");
+        }
+
+        return response()->download($tempFile, $nombreZip)->deleteFileAfterSend(true);
+    }
+
+    private function obtenerAnioCurso($curso): int
+    {
+        if (!empty($curso->periodo) && preg_match('/(20\d{2})/', (string) $curso->periodo, $m)) {
+            return (int) $m[1];
+        }
+        if (!empty($curso->created_at)) {
+            return (int) \Carbon\Carbon::parse($curso->created_at)->year;
+        }
+        return (int) date('Y');
+    }
 }
